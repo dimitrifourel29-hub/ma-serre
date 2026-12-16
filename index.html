@@ -187,6 +187,8 @@ nav button.act{background:none;color:#2a1f2d}
 nav button .i{display:flex}nav button .i svg{width:22px;height:22px}
 .act .i{display:flex;justify-content:center;margin-bottom:6px}.act .i svg{width:30px;height:30px;stroke-width:1.4}
 
+.bgtitle{font-size:13px;font-weight:600;opacity:.75;margin:4px 0 8px}
+.bgpick+.bgtitle{margin-top:16px}
 .bgpick{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
 @media (max-width:460px){.bgpick{grid-template-columns:repeat(3,1fr)}}
 .bgopt{position:relative;aspect-ratio:3/4;border-radius:16px;overflow:hidden;background-size:cover;background-position:center;border:2px solid transparent;transition:transform .35s cubic-bezier(.34,1.56,.64,1),border-color .3s,box-shadow .3s}
@@ -270,7 +272,7 @@ nav button .i{display:flex}nav button .i svg{width:22px;height:22px}
 
 <section class="tab" id="t-more">
  <h2>Réglages <em>&amp; historique</em></h2>
- <div class="panel"><h3>Fond d'écran</h3><div class="small" style="margin-bottom:12px">Choisis une photo, ou laisse l'appli changer de fond selon l'heure.</div><div class="bgpick" id="bgpick"></div></div>
+ <div class="panel"><h3>Fond d'écran</h3><div class="small" style="margin-bottom:12px">Deux séries de photos. En « Auto », le fond change selon l'heure.</div><div id="bgpick"></div></div>
  <div class="panel"><h3>Les dernières 24 heures</h3>
   <svg id="chart" width="100%" height="150" viewBox="0 0 330 150" preserveAspectRatio="none"></svg>
   <div class="row small"><span>Hier</span><span><span style="color:var(--g1)">━</span> température <span style="color:#3b9ae1">┅</span> humidité</span><span>Maintenant</span></div></div>
@@ -679,7 +681,9 @@ const _go=go;
 go=function(t){_go(t);if(window.innerWidth<900&&t!="home"){const m=document.querySelector("main");window.scrollTo({top:m.offsetTop-8,behavior:"smooth"});}};
 
 /* ===== Version 3 : vraies photos + caméra « pas connectée » ===== */
-const PHOTOS=["bg/0.jpg","bg/1.jpg","bg/2.jpg","bg/3.jpg"]; // aube, jour, soir, nuit
+const PHOTOS_P=["bg/0.jpg","bg/1.jpg","bg/2.jpg","bg/3.jpg"]; // plantes : aube, jour, soir, nuit
+const PHOTOS_F=["bg/f0.jpg","bg/f1.jpg","bg/f2.jpg","bg/f3.jpg"]; // fleurs
+let PHOTOS=PHOTOS_P;
 function photoFor(h){return h>=5.5&&h<9.5?0:h>=9.5&&h<16.5?1:h>=16.5&&h<20.5?2:3;}
 let curPhoto=-1;
 const _theme=theme;
@@ -725,21 +729,30 @@ window.addEventListener("resize",movePill);
 window.addEventListener("load",movePill);
 setTimeout(movePill,50);
 
-/* ===== Choix du fond d'écran ===== */
+/* ===== Choix du fond d'écran : 2 séries (plantes / fleurs) ===== */
 const BGNAMES=["Aube","Jour","Soir","Nuit"], BGHOUR=[7.5,13,18.8,23.5];
-let BGMODE="auto";
+let BGMODE="auto"; // "auto" | "autoF" | "0".."3" (plantes) | "f0".."f3" (fleurs)
 try{const v=localStorage.getItem("serre_bg");if(v!==null)BGMODE=v;}catch(e){}
+const isFl=m=>m=="autoF"||m[0]=="f";
+const fixIdx=m=>m.startsWith("auto")?null:+(m[0]=="f"?m.slice(1):m);
+function applySet(){const p=isFl(BGMODE)?PHOTOS_F:PHOTOS_P;if(p!==PHOTOS){PHOTOS=p;
+ for(let k=0;k<4;k++)for(const id of ["ph"+k,"bk"+k]){const e=$(id);if(e)e.style.backgroundImage="";}}}
+applySet();
 const _nowHour=nowHour;
-nowHour=function(){if(forcedHour==null&&BGMODE!="auto")return BGHOUR[+BGMODE];return _nowHour();};
+nowHour=function(){const i=fixIdx(BGMODE);if(forcedHour==null&&i!=null)return BGHOUR[i];return _nowHour();};
 const _theme6=theme;
 theme=function(h){_theme6(h);const r=_nowHour();
  $("hello").textContent=r<5||r>=22?"Bonne nuit,":r<12?"Bonjour,":r<18?"Bon après-midi,":"Bonsoir,";};
 function renderBgPick(){
- const opt=(v,inner,label)=>`<button class="bgopt ${BGMODE==v?"sel":""}" onclick="setBg('${v}')" aria-pressed="${BGMODE==v}" aria-label="Fond ${label}">${inner}<span>${label}</span></button>`;
- $("bgpick").innerHTML=opt("auto",`<div class="quad">${PHOTOS.map(p=>`<i style="background-image:url(${p})"></i>`).join("")}</div>`,"Auto")
-  +PHOTOS.map((p,k)=>opt(String(k),"",BGNAMES[k]).replace('class="bgopt',`style="background-image:url(${p})" class="bgopt`)).join("");}
+ const opt=(v,inner,label,img)=>`<button class="bgopt ${BGMODE==v?"sel":""}" ${img?`style="background-image:url(${img})"`:""} onclick="setBg('${v}')" aria-pressed="${BGMODE==v}" aria-label="Fond ${label}">${inner}<span>${label}</span></button>`;
+ const serie=(titre,list,auto,pre)=>`<div class="bgtitle">${titre}</div><div class="bgpick">`
+  +opt(auto,`<div class="quad">${list.map(p=>`<i style="background-image:url(${p})"></i>`).join("")}</div>`,"Auto")
+  +list.map((p,k)=>opt(pre+k,"",BGNAMES[k],p)).join("")+`</div>`;
+ $("bgpick").innerHTML=serie("Plantes aromatiques",PHOTOS_P,"auto","")+serie("Fleurs",PHOTOS_F,"autoF","f");}
 function setBg(v){BGMODE=v;try{localStorage.setItem("serre_bg",v);}catch(e){}
- curPhoto=-1;theme(nowHour());renderBgPick();toast(v=="auto"?"Le fond suit l'heure":"Fond « "+BGNAMES[+v]+" » choisi");}
+ applySet();curPhoto=-1;theme(nowHour());renderBgPick();
+ const s=isFl(v)?"fleurs":"plantes";
+ toast(v.startsWith("auto")?"Fond "+s+" : suit l'heure":"Fond « "+BGNAMES[fixIdx(v)]+" » ("+s+") choisi");}
 
 /* ===== Mode en ligne : passe par le relais MQTT (HiveMQ) ===== */
 if(window.SERRE_ONLINE){
